@@ -1,6 +1,6 @@
 # Contributing
 
-Build on macOS 15 or later with the Xcode Command Line Tools. Run `./build.sh` and `./test.sh` before submitting changes. Use the hardware check in the [README](README.md) when changing the sampler on a base M4 MacBook Air.
+Build with Xcode Command Line Tools that support arm64 and a macOS 13 deployment target. Run `./build.sh` and `./test.sh` before submitting changes. Use the hardware check in the [README](README.md) when changing the sampler on Apple silicon.
 
 - Keep sampling off the main thread. Show unavailable readings as a dash and distinguish them from a measured zero.
 - For sensor changes, include the chip variant, macOS version, units, and the independent reading used for comparison. Avoid assumptions based on a different chip family.

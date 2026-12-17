@@ -57,10 +57,10 @@ extension Dashboard {
                 Stat(language("Read"),rate(s.readRate),language("Device total: ") + (s.totalDisk.map{amount($0.a)} ?? "—"),"arrow.down",.blue,trend(\.readRate),max:1)
                 Stat(language("Write"),rate(s.writeRate),language("Device total: ") + (s.totalDisk.map{amount($0.b)} ?? "—"),"arrow.up",.teal,trend(\.writeRate),max:1)
             }
-            Block(language("SSD Health  ·  SMART")) {
+            if d.status != "—" { Block(language("SSD Health  ·  SMART")) {
                 Rows([(language("Status"),language(d.status)),(language("Life used"),fmt(d.wear)),(language("Media errors"),fmt(d.errors,"")),
                       (language("Controller temperature"),temp(d.temperature)),(language("Power-on hours"),fmt(d.hours,language(" h"))),(language("Lifetime writes"),fmt(d.written," TB",digits:2))])
-            }
+            } }
         }
     }
     @ViewBuilder var network: some View {
@@ -79,14 +79,19 @@ extension Dashboard {
                 }.pickerStyle(.menu)
             }
             Section(language("Monitoring")) {
+                Picker(language("Sampling mode"),selection:$model.profile) {
+                    ForEach(Profile.allCases,id:\.self) { Text(language($0.rawValue)).tag($0) }
+                }.pickerStyle(.menu)
                 Picker(language("Refresh interval"),selection:$model.interval) {
                     ForEach([1,2,5,10],id:\.self) { Text(language == .english ? "\($0) s" : "\($0) 秒").tag($0) }
                 }.pickerStyle(.menu)
                 Toggle(language("Alerts"),isOn:$model.alerts).toggleStyle(.switch)
-                LabeledContent(language("CPU temperature threshold")) {
-                    Stepper("\(model.threshold)°C",value:$model.threshold,in:50...110,step:5)
-                        .monospacedDigit().fixedSize()
-                }.disabled(!model.alerts)
+                if s.processor != nil {
+                    LabeledContent(language("CPU temperature threshold")) {
+                        Stepper("\(model.threshold)°C",value:$model.threshold,in:50...110,step:5)
+                            .monospacedDigit().fixedSize()
+                    }.disabled(!model.alerts)
+                }
             }
             Section(language("Alert History")) {
                 if model.incidents.isEmpty { Text(language("No alerts")).foregroundStyle(.secondary) }

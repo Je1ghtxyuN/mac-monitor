@@ -138,10 +138,27 @@ struct MemoryRing: View {
     var body: some View {
         if s.parts.count == 3 {
             HStack(spacing:18) {
-                Chart(values.indices,id:\.self) { i in
-                    SectorMark(angle:.value("GiB",values[i]),innerRadius:.ratio(0.74),angularInset:1)
-                        .cornerRadius(4).foregroundStyle(colors[i]).opacity(focus == nil || focus == i ? 1:0.45)
-                }.chartAngleSelection(value:$selected).frame(width:138,height:138)
+                Canvas { context, size in
+                    var angle = -90.0
+                    let center = CGPoint(x:size.width/2,y:size.height/2)
+                    for i in values.indices {
+                        let end = angle + 360 * values[i] / max(ram,values.reduce(0,+))
+                        if end-angle > 2 {
+                            var arc = Path()
+                            arc.addArc(center:center,radius:size.width*0.43,
+                                       startAngle:.degrees(angle+1),endAngle:.degrees(end-1),clockwise:false)
+                            let color = colors[i].opacity(focus == nil || focus == i ? 1 : 0.45)
+                            context.stroke(arc,with:.color(color),lineWidth:size.width*0.126)
+                        }
+                        angle = end
+                    }
+                }.frame(width:138,height:138).contentShape(Circle())
+                    .gesture(DragGesture(minimumDistance:0).onChanged { value in
+                        let x=value.location.x-69, y=value.location.y-69
+                        if hypot(x,y)<50 { selected=nil; return }
+                        let angle=atan2(x,-y)
+                        selected = (angle < 0 ? angle+2*Double.pi : angle)/(2*Double.pi)*ram
+                    })
                     .overlay {
                         VStack(spacing:2) {
                             Text(fmt(focus.map { values[$0]/ram*100 } ?? s.percent))
@@ -170,20 +187,34 @@ struct MemoryRing: View {
 
 struct Cores: View {
     @Environment(\.appLanguage) private var language
-    let s: Sample
+    let loads: [Double]
+    init(s: Sample) { loads = s.cores }
+    func label(_ i: Int) -> String {
+        Device.labels.indices.contains(i) ? Device.labels[i] : "#\(i+1)"
+    }
     var body: some View {
-        HStack(alignment:.bottom,spacing:5) {
-            ForEach(s.cores.indices,id:\.self) { i in
-                let color: Color = i < 6 ? .teal : .blue
-                VStack(spacing:8) {
-                    Text(fmt(s.cores[i])).font(.caption2.monospacedDigit())
-                    ZStack(alignment:.bottom) {
-                        RoundedRectangle(cornerRadius:5).fill(color.opacity(0.10))
-                        RoundedRectangle(cornerRadius:5).fill(color.gradient).frame(height:max(2,0.86*s.cores[i]))
-                    }.frame(maxWidth:24).frame(height:86)
-                    Text(i < 6 ? "E\(i+1)" : "P\(i-5)").font(.caption).foregroundStyle(.secondary)
-                }.frame(maxWidth:.infinity)
+        let columns = max(1,min(loads.count,10))
+        let rows = max(1,(loads.count+columns-1)/columns)
+        Canvas { context,size in
+            let stride = size.width/CGFloat(columns)
+            let width = min(24,stride*0.8)
+            for (i,load) in loads.enumerated() {
+                let name = label(i)
+                let color:Color = name.hasPrefix("E") ? .teal : .blue
+                let x = (CGFloat(i%columns)+0.5)*stride
+                let y = CGFloat(i/columns)*138
+                let height = max(2,0.86*load)
+                let back = CGRect(x:x-width/2,y:y+26,width:width,height:86)
+                let bar = CGRect(x:x-width/2,y:y+112-height,width:width,height:height)
+                context.fill(Path(roundedRect:back,cornerRadius:5),with:.color(color.opacity(0.1)))
+                context.fill(Path(roundedRect:bar,cornerRadius:5),with:.color(color))
+                context.draw(Text(fmt(load)).font(.caption2.monospacedDigit()),at:CGPoint(x:x,y:y+10))
+                context.draw(Text(name).font(.caption).foregroundColor(.secondary),at:CGPoint(x:x,y:y+128))
             }
-        }.frame(height:138).overlay { if s.cores.isEmpty { Text(language("Sampling…")).note() } }
+        }
+        .frame(height:CGFloat(rows*138))
+        .accessibilityElement(children:.ignore)
+        .accessibilityLabel(Text(loads.indices.map { label($0)+" "+fmt(loads[$0]) }.joined(separator:", ")))
+        .overlay { if loads.isEmpty { Text(language("Sampling…")).note() } }
     }
 }

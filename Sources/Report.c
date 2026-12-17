@@ -1,7 +1,7 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
 #include <dlfcn.h>
-#include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 #include "Hardware.h"
 
@@ -19,6 +19,20 @@ static int (*stateCount)(Dict);
 static CFTypeRef subscription;
 static Dict channels,previous;
 static double mhz[3][64];
+static int tableSize[3];
+
+// pmgr uses Hz or kHz depending on chip and cluster.
+static double frequency(uint32_t raw) {
+    double value = raw > 100000000 ? raw/1e6 : raw/1e3;
+    return value >= 100 && value <= 8000 ? value : 0;
+}
+
+static int cluster(const char *key, const char *base) {
+    size_t n=strlen(base);
+    if(strncmp(key,base,n)) return 0;
+    for(const char *p=key+n;*p;p++) if(!isdigit((unsigned char)*p)) return 0;
+    return 1;
+}
 
 static void prepare(void){
     void *lib=dlopen("/usr/lib/libIOReport.dylib",RTLD_LAZY);
@@ -51,12 +65,14 @@ static void prepare(void){
     Str tables[]={CFSTR("voltage-states1-sram"),CFSTR("voltage-states5-sram"),CFSTR("voltage-states9")};
     for(int i=0;i<3;i++){
         CFDataRef d=IORegistryEntryCreateCFProperty(pm,tables[i],NULL,0);
+        if(!d && i==2) d=IORegistryEntryCreateCFProperty(pm,CFSTR("voltage-states9-sram"),NULL,0);
         if(!d) continue;
         if(CFGetTypeID(d)==CFDataGetTypeID()){
             for(int j=0;j<64 && (j+1)*8<=CFDataGetLength(d);j++){
                 uint32_t hz;
                 memcpy(&hz,CFDataGetBytePtr(d)+8*j,4);
-                mhz[i][j]=hz/(i==2?1e6:1e3);
+                mhz[i][j]=frequency(hz);
+                tableSize[i]=j+1;
             }
         }
         CFRelease(d);
@@ -69,36 +85,48 @@ void measure(double *out,double seconds){
     if(!tried){tried=1;prepare();}
     if(!subscription) return;
     Dict next=sample(subscription,channels,NULL);
-    if(!next) return;
+    if(!next){ if(previous) CFRelease(previous); previous=NULL; return; }
     Dict delta=previous?difference(previous,next,NULL):NULL;
     if(previous) CFRelease(previous);
     previous=next;
     if(!delta) return;
+    double weighted[3]={0},total[3]={0}, gpuFallback=-1;
     CFArrayRef list=CFDictionaryGetValue(delta,CFSTR("IOReportChannels"));
     for(int i=0;list && i<CFArrayGetCount(list);i++){
         Dict item=CFArrayGetValueAtIndex(list,i);
         char key[128]={0},unit[64]={0};
         if(!nameOf(item)||!groupOf(item)) continue;
         CFStringGetCString(nameOf(item),key,sizeof key,kCFStringEncodingUTF8);
+        // Multi-die channels may be prefixed with a die index.
+        const char *name=key;
+        if(key[0]=='D' && isdigit((unsigned char)key[1]) && key[2]==' ') name+=3;
         if(CFEqual(groupOf(item),CFSTR("Energy Model"))){
             if(unitOf(item)) CFStringGetCString(unitOf(item),unit,sizeof unit,kCFStringEncodingUTF8);
             int64_t energy=valueOf(item,0);
             const char *names[]={"CPU Energy","GPU","ANE","DRAM"};
-            if(seconds>0 && !strcmp(unit,"mJ") && energy>=0){
-                for(int k=0;k<4;k++) if(!strcmp(key,names[k])) out[k]=energy/1000.0/seconds;
+            double unitScale=!strcmp(unit,"mJ")?1e-3:!strcmp(unit,"uJ")?1e-6:!strcmp(unit,"nJ")?1e-9:0;
+            if(seconds>0 && unitScale>0 && energy>=0){
+                double watts=energy*unitScale/seconds;
+                for(int k=0;k<4;k++) {
+                    if(!strcmp(name,names[k])) out[k]=(out[k]<0?0:out[k])+watts;
+                }
+                if(!strcmp(name,"GPU Energy")) gpuFallback=(gpuFallback<0?0:gpuFallback)+watts;
             }
             continue;
         }
-        // M4: state 0 is IDLE (CPU) or OFF (GPU). GPU table includes OFF.
-        int type=!strcmp(key,"ECPU")?0:!strcmp(key,"PCPU")?1:!strcmp(key,"GPUPH")?2:-1;
+        int type=cluster(name,"ECPU")?0:cluster(name,"PCPU")?1:cluster(name,"GPUPH")?2:-1;
         if(type<0) continue;
-        double weighted=0,total=0;
-        for(int j=1;j<stateCount(item) && j<64;j++){
-            double freq=mhz[type][type==2?j:j-1];
+        int count=stateCount(item);
+        // Ignore ambiguous tables. CPU tables usually omit IDLE; GPU includes OFF.
+        int offset=count-tableSize[type];
+        if(offset!=1 && !(offset==0 && mhz[type][0]==0)) continue;
+        for(int j=1;j<count;j++){
+            double freq=mhz[type][j-offset];
             int64_t ticks=duration(item,j);
-            if(freq>0 && ticks>0){weighted+=freq*ticks; total+=ticks;}
+            if(freq>0 && ticks>0){weighted[type]+=freq*ticks; total[type]+=ticks;}
         }
-        if(total>0) out[4+type]=weighted/total;
     }
+    if(out[1]<0) out[1]=gpuFallback;
+    for(int i=0;i<3;i++) if(total[i]>0) out[4+i]=weighted[i]/total[i];
     CFRelease(delta);
 }

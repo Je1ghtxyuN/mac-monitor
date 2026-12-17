@@ -169,6 +169,12 @@ enum AppLanguage: String, CaseIterable {
         "Device total: ": "设备累计 ",
         "Interface total: ": "接口累计 ",
         "Writing ": "写入 ",
+        "Fans": "风扇",
+        "Model": "型号",
+        "Sampling mode": "采样模式",
+        "Energy Saver": "节能",
+        "Balanced": "均衡",
+        "Real Time": "实时",
         "Peak ": "峰值 ",
     ]
 }

@@ -20,14 +20,19 @@ enum Page: String, CaseIterable, Identifiable {
     }
 }
 
+private struct MetricContent<Content: View>: View {
+    @ObservedObject var live: LiveFeed
+    @ViewBuilder var content: () -> Content
+    var body: some View { content() }
+}
+
 struct Dashboard: View {
     @ObservedObject var model: Monitor
     var language: AppLanguage { model.language }
     @State var page = Page.home
     @State var pin: Sample?
-    @Environment(\.openWindow) var open
     var s: Sample { model.current }
-    var recent: ArraySlice<Sample> { model.history.suffix(60) }
+    var recent: Slice<History> { model.history.suffix(60) }
     func trend(_ key: KeyPath<Sample,Double?>) -> [Double?] { recent.map { $0[keyPath:key] } }
     func review(_ sample: Sample?) { pin = sample; page = .history }
     var body: some View {
@@ -35,7 +40,7 @@ struct Dashboard: View {
             List(selection:$page) {
                 ForEach([Page.home,.history,.tasks]) { row($0) }
                 Section(language("Resources")) {
-                    ForEach([Page.cpu,.memory,.sensors,.battery,.net,.disk]) { row($0) }
+                    ForEach([Page.cpu,.memory,.sensors,.battery,.net,.disk].filter { $0 != .battery || Device.hasBattery }) { row($0) }
                 }
             }
             .listStyle(.sidebar)
@@ -51,7 +56,7 @@ struct Dashboard: View {
                 }.buttonStyle(.plain).padding(10).keyboardShortcut(",",modifiers:.command)
             }
         } detail: {
-            content
+            MetricContent(live:model.live) { content }
                 .navigationTitle(language(page.rawValue))
                 .toolbar {
                     ToolbarItemGroup(placement:.primaryAction) {
@@ -63,7 +68,7 @@ struct Dashboard: View {
                         Button { model.toggle() } label: {
                             Label(model.paused ? language("Resume sampling"):language("Pause sampling"),systemImage:model.paused ? "play":"pause")
                         }.help(model.paused ? language("Resume sampling"):language("Pause sampling"))
-                        Button { open(id:"mini") } label: {
+                        Button { MiniPanel.show(model) } label: {
                             Label(language("Mini Monitor"),systemImage:"macwindow.on.rectangle")
                         }.help(language("Open Mini Monitor"))
                     }
@@ -72,7 +77,7 @@ struct Dashboard: View {
         }
         .environment(\.appLanguage,language)
         .environment(\.locale,language.locale)
-        .onChange(of:page) {
+        .onChange(of:page) { _ in
             model.showTraffic = page == .net
             if model.showTraffic { model.refreshTraffic() }
         }
@@ -99,7 +104,7 @@ struct Dashboard: View {
                     case .battery: battery
                     case .disk: storage
                     case .net: network
-                    case .history: HistoryView(model:model,pin:$pin)
+                    case .history: HistoryView(model:model,live:model.live,pin:$pin)
                     case .settings,.tasks: EmptyView()
                     }
                 }.padding(20)
@@ -112,8 +117,14 @@ struct Dashboard: View {
     @ViewBuilder var overview: some View {
         HStack(spacing:14) {
             link(.cpu) { Stat(language("CPU Usage"),fmt(s.cpu,"%",digits:1),powerText(s.cpuWatts),"cpu",.blue,trend(\.cpu)) }
-            link(.sensors) { Stat(language("CPU Temperature"),temp(s.processor),language("Thermal state · ") + language(s.thermal),"thermometer.medium",.orange,trend(\.processor)) }
-            link(.cpu) { Stat(language("GPU Usage"),fmt(s.load),temp(s.gpu) + "  ·  " + powerText(s.gpuWatts),"square.stack.3d.up",.purple,trend(\.load)) }
+            if s.processor == nil {
+                link(.sensors) { Stat(language("Thermal state"),s.thermal == "—" ? "—" : language(s.thermal),chip,"thermometer.medium",.orange,trend(\.processor)) }
+            } else {
+                link(.sensors) { Stat(language("CPU Temperature"),temp(s.processor),language("Thermal state · ") + language(s.thermal),"thermometer.medium",.orange,trend(\.processor)) }
+            }
+            if s.load != nil || s.gpu != nil {
+                link(.cpu) { Stat(language("GPU Usage"),fmt(s.load),[s.gpu.map{temp($0)},s.gpuWatts.map{powerText($0)}].compactMap{$0}.joined(separator:"  ·  "),"square.stack.3d.up",.purple,trend(\.load)) }
+            }
         }
         HStack(spacing:14) {
             Block(language("Memory Breakdown")) {
@@ -126,7 +137,9 @@ struct Dashboard: View {
             }
         }
         HStack(spacing:14) {
-            link(.battery) { Stat(language("Battery"),fmt(s.chargePct),batteryState + "  ·  " + powerText(s.watts),"battery.75percent",.green) }
+            if Device.hasBattery {
+                link(.battery) { Stat(language("Battery"),fmt(s.chargePct),batteryState + "  ·  " + powerText(s.watts),"battery.75percent",.green) }
+            }
             link(.net) { Stat(language("Download"),rate(s.download),"↑ " + rate(s.upload),"network",.teal) }
             link(.disk) { Stat(language("Free Space"),fmt(s.free," GB",digits:1),language("Writing ") + rate(s.writeRate),"internaldrive",.indigo) }
         }
@@ -135,23 +148,30 @@ struct Dashboard: View {
             HStack {
                 Spacer()
                 Button(language("All Processes")) { page = .tasks }
-                Button(language("View peak temperature")) { review(model.history.filter{$0.processor != nil}.max{ ($0.processor ?? 0) < ($1.processor ?? 0) }) }
+                if s.processor != nil { Button(language("View peak temperature")) { review(model.history.filter{$0.processor != nil}.max{ ($0.processor ?? 0) < ($1.processor ?? 0) }) } }
             }.buttonStyle(.link)
         }
     }
     @ViewBuilder var processor: some View {
         HStack {
-            Stat(language("Efficiency Cores"),fmt(s.power[4]," MHz"),"","leaf",.teal)
-            Stat(language("Performance Cores"),fmt(s.power[5]," MHz"),"","bolt",.blue)
-            Stat("GPU",fmt(s.power[6]," MHz"),"","square.stack.3d.up",.purple)
+            if s.power[4] != nil { Stat(language("Efficiency Cores"),fmt(s.power[4]," MHz"),"","leaf",.teal) }
+            if s.power[5] != nil { Stat(language("Performance Cores"),fmt(s.power[5]," MHz"),"","bolt",.blue) }
+            if s.power[6] != nil { Stat("GPU",fmt(s.power[6]," MHz"),"","square.stack.3d.up",.purple) }
         }
         Block(language("Logical cores  ·  ") + fmt(s.cpu)) { Cores(s:s) }
         HStack {
-            Stat(language("CPU Power"),powerText(s.cpuWatts),temp(s.processor),"cpu",.blue,trend(\.cpuWatts),max:1)
-            Stat(language("GPU Power"),powerText(s.gpuWatts),temp(s.gpu),"square.stack.3d.up",.purple,trend(\.gpuWatts),max:1)
+            if s.cpuWatts != nil { Stat(language("CPU Power"),powerText(s.cpuWatts),temp(s.processor),"cpu",.blue,trend(\.cpuWatts),max:1) }
+            if s.gpuWatts != nil { Stat(language("GPU Power"),powerText(s.gpuWatts),temp(s.gpu),"square.stack.3d.up",.purple,trend(\.gpuWatts),max:1) }
         }
-        Block(language("Other Components")) {
-            Rows([(language("Neural Engine"),powerText(s.power[2])),(language("Unified Memory"),powerText(s.power[3]))])
+        Block(language("Processor")) {
+            Rows([(language("Model"),chip),(language("Logical Cores"),String(ProcessInfo.processInfo.processorCount)),
+                  (language("CPU Usage"),fmt(s.cpu))])
+        }
+        if s.power[2] != nil || s.power[3] != nil {
+            Block(language("Other Components")) {
+                if let watts=s.power[2] { Rows([(language("Neural Engine"),powerText(watts))]) }
+                if let watts=s.power[3] { Rows([(language("Unified Memory"),powerText(watts))]) }
+            }
         }
     }
     @ViewBuilder var memory: some View {
@@ -187,21 +207,29 @@ struct Dashboard: View {
     }
     @ViewBuilder var sensors: some View {
         HStack {
-            Stat(language("CPU Average"),temp(s.processor),language("Thermal state: ") + language(s.thermal),"thermometer.medium",.orange,trend(\.processor))
-            Stat(language("GPU Average"),temp(s.gpu),"","square.stack.3d.up",.purple,trend(\.gpu))
-            Stat(language("Battery"),temp(s.battery),batteryState,"battery.75percent",.green,trend(\.battery))
+            if s.processor != nil {
+                Stat(language("CPU Average"),temp(s.processor),language("Thermal state: ") + language(s.thermal),"thermometer.medium",.orange,trend(\.processor))
+            } else {
+                Stat(language("Thermal state"),language(s.thermal),chip,"thermometer.medium",.orange)
+            }
+            if s.gpu != nil { Stat(language("GPU Average"),temp(s.gpu),"","square.stack.3d.up",.purple,trend(\.gpu)) }
+            if Device.hasBattery, s.battery != nil { Stat(language("Battery"),temp(s.battery),batteryState,"battery.75percent",.green,trend(\.battery)) }
         }
-        Block(language("Sensors")) {
-            ForEach(["Tp","Te","Tg"],id:\.self) { prefix in
-                Text(["Tp":language("Performance Cluster"),"Te":language("Efficiency Cluster"),"Tg":language("GPU")][prefix]!).font(.headline)
+        if !s.fans.isEmpty {
+            Block(language("Fans")) {
+                Rows(s.fans.keys.sorted().map { ($0,fmt(s.fans[$0]," RPM")) })
+            }
+        }
+        if !s.sensors.isEmpty {
+            Block(language("Sensors")) {
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:4),spacing:10) {
-                    ForEach(s.sensors.keys.filter{$0.hasPrefix(prefix)}.sorted(),id:\.self) { key in
+                    ForEach(s.sensors.keys.sorted(),id:\.self) { key in
                         HStack { Text(key).foregroundStyle(.secondary); Spacer(); Text(temp(s.sensors[key])).monospacedDigit() }
-                            .padding(12).background(.quaternary.opacity(0.55),in:RoundedRectangle(cornerRadius:9))
+                            .padding(10).background(.quaternary.opacity(0.55),in:RoundedRectangle(cornerRadius:9))
                     }
                 }
+                Button(language("View history")) { review(nil) }.buttonStyle(.link)
             }
-            Button(language("View history")) { review(nil) }.buttonStyle(.link)
         }
     }
 }

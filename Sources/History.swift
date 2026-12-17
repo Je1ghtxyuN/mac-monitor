@@ -27,6 +27,7 @@ enum Track: String, CaseIterable {
 
 struct HistoryView: View {
     @ObservedObject var model: Monitor
+    @ObservedObject var live: LiveFeed
     var language: AppLanguage { model.language }
     @Binding var pin: Sample?
     @State private var track = Track.heat
@@ -39,12 +40,15 @@ struct HistoryView: View {
     var body: some View {
         let data = points
         let selected = pin ?? model.current
+        let tracks = Track.allCases.filter { metric in
+            metric == .cpu || metric.value(selected) != nil || data.reversed().contains { metric.value($0) != nil }
+        }
         let peak = data.filter{track.value($0) != nil}.max{(track.value($0) ?? 0) < (track.value($1) ?? 0)}
         VStack(alignment:.leading,spacing:18) {
             HStack {
                 Menu {
                     Picker(language("Metric"),selection:$track) {
-                        ForEach(Track.allCases,id:\.self) { Text(language($0.rawValue)).tag($0) }
+                        ForEach(tracks,id:\.self) { Text(language($0.rawValue)).tag($0) }
                     }
                 } label: {
                     HStack(spacing:6) {
@@ -73,7 +77,10 @@ struct HistoryView: View {
                 }.buttonStyle(.plain).disabled(peak == nil).help(language("Go to peak"))
             }
             chart(data,selected)
-        }.panel().onChange(of:minutes) { pin = nil }
+        }.panel()
+            .onAppear { if !tracks.contains(track) { track = .cpu } }
+            .onChange(of:tracks) { available in if !available.contains(track) { track = .cpu } }
+            .onChange(of:minutes) { _ in pin = nil }
             .toolbar {
                 ToolbarItem(placement:.primaryAction) {
                     Button { export(data) } label: {
@@ -84,7 +91,9 @@ struct HistoryView: View {
             .alert(language("Couldn’t export. Check the save location."),isPresented:$exportError) {}
         HStack {
             Stat("CPU",fmt(selected.cpu),temp(selected.processor),"cpu",.blue)
-            Stat("GPU",fmt(selected.load),temp(selected.gpu),"square.stack.3d.up",.purple)
+            if selected.load != nil || selected.gpu != nil {
+                Stat("GPU",fmt(selected.load),temp(selected.gpu),"square.stack.3d.up",.purple)
+            }
             Stat(language("Memory"),fmt(selected.percent),language("Pressure: ") + language(selected.pressure),"memorychip",.orange)
         }
         Block(language("Top processes  ·  ") + timeText(selected.date)) {
@@ -113,7 +122,15 @@ struct HistoryView: View {
         }
         .chartXAxis { AxisMarks(values:.automatic(desiredCount:5)) { AxisValueLabel() } }
         .chartYAxis { AxisMarks(values:.automatic(desiredCount:4)) { AxisGridLine(); AxisValueLabel() } }
-        .chartXSelection(value:selectable).frame(height:190)
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance:0).onChanged { drag in
+                        let origin = geometry[proxy.plotAreaFrame].minX
+                        selectable.wrappedValue = proxy.value(atX:drag.location.x-origin,as:Date.self)
+                    })
+            }
+        }.frame(height:190)
     }
     func export(_ points:[Sample]) {
         let panel = NSSavePanel()

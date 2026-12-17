@@ -18,6 +18,8 @@ jobs:
           app="build/Mac Monitor.app"
           plutil -lint "$app/Contents/Info.plist"
           test -s "$app/Contents/Resources/AppIcon.icns"
-          codesign --verify --strict "$app"
+          codesign --verify --all-architectures --strict "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/MacMonitor")" = arm64
+          clang -Wall -O2 Tools/Benchmark.c -o build/benchmark
       - name: Run portable checks
         run: ./test.sh
