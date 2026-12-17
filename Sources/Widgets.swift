@@ -120,9 +120,10 @@ struct Rows: View {
 }
 
 struct MemoryRing: View {
+    @Environment(\.appLanguage) private var language
     let s: Sample
     @State private var selected: Double?
-    let names = ["应用估算","有线内存","压缩内存","其他与可用"]
+    var names: [String] { [language("Apps"),language("Wired"),language("Compressed"),language("Other & free")] }
     let colors: [Color] = [.blue,.indigo,.orange,.secondary.opacity(0.23)]
     var values: [Double] { s.parts + [max(0,ram-(s.memory ?? 0))] }
     var focus: Int? {
@@ -145,7 +146,7 @@ struct MemoryRing: View {
                         VStack(spacing:2) {
                             Text(fmt(focus.map { values[$0]/ram*100 } ?? s.percent))
                                 .font(.system(size:24,weight:.semibold,design:.rounded))
-                            Text(focus.map { names[$0] } ?? "已用").font(.caption).foregroundStyle(.secondary)
+                            Text(focus.map { names[$0] } ?? language("Used")).font(.caption).foregroundStyle(.secondary)
                         }.allowsHitTesting(false)
                     }
                 VStack(spacing:13) {
@@ -163,11 +164,12 @@ struct MemoryRing: View {
                     }
                 }
             }
-        } else { Text("等待内存数据").note() }
+        } else { Text(language("Waiting for memory data")).note() }
     }
 }
 
 struct Cores: View {
+    @Environment(\.appLanguage) private var language
     let s: Sample
     var body: some View {
         HStack(alignment:.bottom,spacing:5) {
@@ -182,6 +184,6 @@ struct Cores: View {
                     Text(i < 6 ? "E\(i+1)" : "P\(i-5)").font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth:.infinity)
             }
-        }.frame(height:138).overlay { if s.cores.isEmpty { Text("等待下一次采样…").note() } }
+        }.frame(height:138).overlay { if s.cores.isEmpty { Text(language("Sampling…")).note() } }
     }
 }

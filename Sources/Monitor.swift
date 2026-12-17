@@ -69,7 +69,7 @@ func interfaceTotals(_ data: Data) -> Pair? {
 }
 
 struct Drive {
-    var name = "内置磁盘", status = "—"
+    var name = "Internal Drive", status = "—"
     var wear, hours, errors, temperature, written: Double?
     static func read() -> Drive {
         var d = Drive()
@@ -134,7 +134,7 @@ struct Sample: Identifiable {
         memoryStats(&mem)
         if mem[0] >= 0 { s.parts = mem.prefix(3).map{$0/gib} }
         if mem[3] >= 0 { s.swap = mem[3]/gib }
-        s.pressure = [1:"正常",2:"偏高",4:"紧张"][Int(mem[4])] ?? "—"
+        s.pressure = [1:"Normal",2:"Elevated",4:"Critical"][Int(mem[4])] ?? "—"
         var raw = [Double](repeating:-1,count:7)
         if chip == "Apple M4" {
             measure(&raw,dt)
@@ -189,10 +189,10 @@ struct Sample: Identifiable {
             if s.battery == nil, let raw = number("VirtualTemperature") { s.battery = raw.doubleValue / 100 }
         }
         switch ProcessInfo.processInfo.thermalState {
-        case .nominal: s.thermal = "正常"
-        case .fair: s.thermal = "轻度"
-        case .serious: s.thermal = "较高"
-        case .critical: s.thermal = "严重"
+        case .nominal: s.thermal = "Normal"
+        case .fair: s.thermal = "Fair"
+        case .serious: s.thermal = "Serious"
+        case .critical: s.thermal = "Critical"
         @unknown default: break
         }
         let data = output("/bin/ps",["-Aww","-o","pid=,pcpu=,rss=,comm="])
@@ -229,6 +229,9 @@ struct Incident: Identifiable {
 }
 
 final class Monitor: ObservableObject {
+    @Published var language = AppLanguage.saved() {
+        didSet { UserDefaults.standard.set(language.rawValue, forKey:"language") }
+    }
     @Published var current = Sample()
     @Published var health: Int?
     @Published var drive = Drive()
@@ -334,10 +337,10 @@ final class Monitor: ObservableObject {
         current = sample
         var flags = [String]()
         if (sample.processor ?? 0) >= Double(threshold) { flags.append("CPU ≥ \(threshold)°C") }
-        if sample.pressure == "紧张" { flags.append("内存紧张") }
-        if ["较高","严重"].contains(sample.thermal) { flags.append("热压力" + sample.thermal) }
-        if !sample.plugged && (sample.charge ?? 100) <= 15 { flags.append("低电量") }
-        if (sample.free ?? 100) < 10 { flags.append("磁盘不足 10 GB") }
+        if sample.pressure == "Critical" { flags.append("Critical memory pressure") }
+        if ["Serious","Critical"].contains(sample.thermal) { flags.append(sample.thermal + " thermal state") }
+        if !sample.plugged && (sample.charge ?? 100) <= 15 { flags.append("Low battery") }
+        if (sample.free ?? 100) < 10 { flags.append("Less than 10 GB free") }
         let title = alerts ? flags.joined(separator:" · ") : ""
         if warning != title {
             warning = title

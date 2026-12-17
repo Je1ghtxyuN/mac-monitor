@@ -5,7 +5,7 @@
 <h1 align="center">Mac Monitor</h1>
 
 <p align="center">
-  A native macOS monitor for Apple Silicon. Trace a temperature spike back to the processes that were busy at the time.
+  A simple, easy-to-use system monitor for Mac.
 </p>
 
 <p align="center">
@@ -13,11 +13,17 @@
 </p>
 
 <p align="center">
-  <img src="Docs/Memory.png" width="760" alt="Memory breakdown, memory pressure, swap trends and processes ranked by resident memory">
-  <br><em>Memory view with sample data. The interface is currently in Simplified Chinese.</em>
+  <img src="Docs/Memory.en.png" width="760" alt="Memory breakdown, memory pressure, swap trends and processes ranked by resident memory">
+  <br><em>Memory view with sample data.</em>
 </p>
 
-## Build and run
+## Download
+
+[Download Mac Monitor 1.0](https://github.com/Je1ghtxyuN/mac-monitor/releases/download/1.0/Mac-Monitor-1.0-arm64.zip) for Apple Silicon running macOS 15 or later. Unzip the archive and move Mac Monitor to Applications. The app opens in English. Choose **Settings → Language** to switch to Simplified Chinese.
+
+The app is ad hoc signed and has not been notarized by Apple. If macOS blocks the downloaded app, you can build it from source below. The [release page](https://github.com/Je1ghtxyuN/mac-monitor/releases/tag/1.0) includes the SHA-256 checksum.
+
+## Build from source
 
 Requires macOS 15 or later and Xcode Command Line Tools. Tested on a 10-core **base M4 MacBook Air** with macOS 15.7.3 and Swift 6.2.3. No third-party packages or administrator access required.
 
@@ -34,16 +40,16 @@ The script builds an ad hoc signed app. You can copy it to Applications. A dash 
 
 | View | What to look for |
 | --- | --- |
-| Overview · 总览 | Open a metric from the dashboard or use the toolbar to pause sampling and open a floating window. |
-| History · 历史 | Pick a metric and a 2, 15 or 60 minute window. Select the peak or drag across the chart to see the five busiest processes at that time. Use the toolbar to export CSV. |
-| Processes · 进程 | Filter by name or PID, sort by a column, and select a process to copy its PID. |
-| Processor · 处理器 | Compare core load, active clock frequencies, and estimated CPU, GPU, ANE and DRAM power. |
-| Memory · 内存 | Select a ring segment or legend entry. Check pressure and swap alongside physical memory. |
-| Temperature · 温度 | Inspect individual CPU and GPU sensors, battery temperature and macOS thermal state. |
-| Battery · 电池 | Track power, charge, estimated time remaining, cycles and daily battery health. |
-| Network · 网络 | Compare aggregate transfer rates with per-process traffic. |
-| Storage · 存储 | Check free space, disk activity, SMART status, wear and lifetime writes. |
-| Settings · 设置 | Choose a 1, 2, 5 or 10 second interval. Set a CPU temperature alert and review recent events. |
+| Overview | Open a metric from the dashboard or use the toolbar to pause sampling and open a floating window. |
+| History | Pick a metric and a 2, 15 or 60 minute window. Select the peak or drag across the chart to see the five busiest processes at that time. Use the toolbar to export CSV. |
+| Processes | Filter by name or PID, sort by a column, and select a process to copy its PID. |
+| Processor | Compare core load, active clock frequencies, and estimated CPU, GPU, ANE and DRAM power. |
+| Memory | Select a ring segment or legend entry. Check pressure and swap alongside physical memory. |
+| Temperature | Inspect individual CPU and GPU sensors, battery temperature and macOS thermal state. |
+| Battery | Track power, charge, estimated time remaining, cycles and daily battery health. |
+| Network | Compare aggregate transfer rates with per-process traffic. |
+| Storage | Check free space, disk activity, SMART status, wear and lifetime writes. |
+| Settings | Choose a language and a refresh interval. Set a CPU temperature alert and review recent events. |
 
 Closing the main window keeps sampling active. Use the menu bar or ⌘Q to quit.
 

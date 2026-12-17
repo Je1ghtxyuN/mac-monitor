@@ -3,7 +3,7 @@ import Charts
 import UniformTypeIdentifiers
 
 enum Track: String, CaseIterable {
-    case heat = "温度", cpu = "CPU", gpu = "GPU", memory = "内存", power = "功耗", down = "下载", write = "写入"
+    case heat = "Temperature", cpu = "CPU", gpu = "GPU", memory = "Memory", power = "Power", down = "Download", write = "Write"
     func value(_ s: Sample) -> Double? {
         switch self {
         case .heat: s.processor
@@ -27,6 +27,7 @@ enum Track: String, CaseIterable {
 
 struct HistoryView: View {
     @ObservedObject var model: Monitor
+    var language: AppLanguage { model.language }
     @Binding var pin: Sample?
     @State private var track = Track.heat
     @State private var minutes = 60
@@ -42,18 +43,18 @@ struct HistoryView: View {
         VStack(alignment:.leading,spacing:18) {
             HStack {
                 Menu {
-                    Picker("指标",selection:$track) {
-                        ForEach(Track.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                    Picker(language("Metric"),selection:$track) {
+                        ForEach(Track.allCases,id:\.self) { Text(language($0.rawValue)).tag($0) }
                     }
                 } label: {
                     HStack(spacing:6) {
-                        Text(track.rawValue).font(.headline)
+                        Text(language(track.rawValue)).font(.headline)
                         Image(systemName:"chevron.down").font(.caption.bold()).foregroundStyle(.secondary)
                     }
                 }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 Spacer()
-                Picker("范围",selection:$minutes) {
-                    ForEach([2,15,60],id:\.self) { Text("\($0) 分钟").tag($0) }
+                Picker(language("Range"),selection:$minutes) {
+                    ForEach([2,15,60],id:\.self) { Text(language == .english ? "\($0) min" : "\($0) 分钟").tag($0) }
                 }.labelsHidden().pickerStyle(.segmented).frame(width:222)
             }
             HStack(alignment:.firstTextBaseline,spacing:10) {
@@ -62,31 +63,31 @@ struct HistoryView: View {
                 if pin != nil {
                     Text(timeText(selected.date)).monospacedDigit().foregroundStyle(.secondary)
                     Button { pin = nil } label: {
-                        Label("回到实时",systemImage:"xmark.circle.fill").labelStyle(.iconOnly)
-                    }.buttonStyle(.plain).foregroundStyle(.secondary).help("回到实时")
+                        Label(language("Return to live"),systemImage:"xmark.circle.fill").labelStyle(.iconOnly)
+                    }.buttonStyle(.plain).foregroundStyle(.secondary).help(language("Return to live"))
                 }
                 Spacer()
                 Button { pin = peak } label: {
-                    Label("峰值 " + fmt(peak.flatMap(track.value),track.unit,digits:1),systemImage:"chart.line.uptrend.xyaxis")
+                    Label(language("Peak ") + fmt(peak.flatMap(track.value),track.unit,digits:1),systemImage:"chart.line.uptrend.xyaxis")
                         .foregroundStyle(.secondary).monospacedDigit()
-                }.buttonStyle(.plain).disabled(peak == nil).help("定位峰值")
+                }.buttonStyle(.plain).disabled(peak == nil).help(language("Go to peak"))
             }
             chart(data,selected)
         }.panel().onChange(of:minutes) { pin = nil }
             .toolbar {
-                ToolbarItem(placement:.secondaryAction) {
+                ToolbarItem(placement:.primaryAction) {
                     Button { export(data) } label: {
-                        Label("导出 CSV",systemImage:"square.and.arrow.up")
-                    }.disabled(data.isEmpty).help("导出 CSV")
+                        Label(language("Export CSV"),systemImage:"square.and.arrow.up")
+                    }.disabled(data.isEmpty).help(language("Export CSV"))
                 }
             }
-            .alert("导出失败，请检查保存位置。",isPresented:$exportError) {}
+            .alert(language("Couldn’t export. Check the save location."),isPresented:$exportError) {}
         HStack {
             Stat("CPU",fmt(selected.cpu),temp(selected.processor),"cpu",.blue)
             Stat("GPU",fmt(selected.load),temp(selected.gpu),"square.stack.3d.up",.purple)
-            Stat("内存",fmt(selected.percent),"压力 " + selected.pressure,"memorychip",.orange)
+            Stat(language("Memory"),fmt(selected.percent),language("Pressure: ") + language(selected.pressure),"memorychip",.orange)
         }
-        Block("活跃进程  ·  " + timeText(selected.date)) {
+        Block(language("Top processes  ·  ") + timeText(selected.date)) {
             TopRows(rows:Array(selected.tasks.sorted{$0.cpu > $1.cpu}.prefix(5)))
         }
     }
@@ -99,15 +100,15 @@ struct HistoryView: View {
         return Chart {
             ForEach(data) { point in
                 if let value = track.value(point) {
-                    AreaMark(x:.value("时间",point.date),y:.value(track.rawValue,value))
+                    AreaMark(x:.value(language("Time"),point.date),y:.value(language(track.rawValue),value))
                         .foregroundStyle(LinearGradient(colors:[color.opacity(0.17),.clear],startPoint:.top,endPoint:.bottom))
-                    LineMark(x:.value("时间",point.date),y:.value(track.rawValue,value))
+                    LineMark(x:.value(language("Time"),point.date),y:.value(language(track.rawValue),value))
                         .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth:1.8,lineJoin:.round))
                 }
             }
             if let start = data.first?.date, selected.date >= start, let v = track.value(selected) {
-                RuleMark(x:.value("选中",selected.date)).foregroundStyle(.secondary.opacity(0.4))
-                PointMark(x:.value("时间",selected.date),y:.value(track.rawValue,v)).foregroundStyle(color)
+                RuleMark(x:.value(language("Selected"),selected.date)).foregroundStyle(.secondary.opacity(0.4))
+                PointMark(x:.value(language("Time"),selected.date),y:.value(language(track.rawValue),v)).foregroundStyle(color)
             }
         }
         .chartXAxis { AxisMarks(values:.automatic(desiredCount:5)) { AxisValueLabel() } }

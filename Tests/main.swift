@@ -39,4 +39,15 @@ point.date.addTimeInterval(3601)
 point.processor = 30
 model.consume(point)
 expect(model.history.count == 1 && model.warning.isEmpty, "expire history and clear warning")
+let suite = "MacMonitor.Tests." + UUID().uuidString
+let preferences = UserDefaults(suiteName:suite)!
+expect(AppLanguage.saved(in:preferences) == .english, "English on first launch")
+preferences.set("zh-Hans",forKey:"language")
+expect(AppLanguage.saved(in:preferences)("Settings") == "设置", "restore Chinese")
+preferences.set("unsupported",forKey:"language")
+expect(AppLanguage.saved(in:preferences) == .english, "unsupported language fallback")
+preferences.removePersistentDomain(forName:suite)
+let alert = "Low battery · Critical thermal state"
+expect(AppLanguage.chinese.alert(alert) == "低电量 · 热压力严重", "translate stored events")
+expect(AppLanguage.english.alert(alert) == alert, "English alert")
 print("Passed \(passed) checks")

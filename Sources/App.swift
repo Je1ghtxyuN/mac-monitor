@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct MacMonitor: App {
     @StateObject private var model = Monitor()
+    var language: AppLanguage { model.language }
     init() {
         if CommandLine.arguments.contains("--check") { selfCheck() }
     }
@@ -11,15 +12,15 @@ struct MacMonitor: App {
             Dashboard(model:model)
                 .onAppear { model.start(); NSApp.activate(ignoringOtherApps:true) }
         }.windowToolbarStyle(.unified).defaultSize(width:1030,height:750)
-        Window("实时监控",id:"mini") {
-            Mini(model:model).onAppear { model.start() }
+        Window(language("Live Monitor"),id:"mini") {
+            Mini(model:model).navigationTitle(language("Live Monitor")).onAppear { model.start() }
         }.windowLevel(.floating).windowResizability(.contentSize)
             .defaultLaunchBehavior(.suppressed)
         MenuBarExtra {
             MenuPanel(model:model)
         } label: {
             if !model.warning.isEmpty {
-                Label("提醒",systemImage:"exclamationmark.triangle.fill")
+                Label(language("Alert"),systemImage:"exclamationmark.triangle.fill")
             } else if model.paused {
                 Image(systemName:"pause.circle")
             } else {
@@ -34,6 +35,7 @@ struct MacMonitor: App {
 
 struct Mini: View {
     @ObservedObject var model: Monitor
+    var language: AppLanguage { model.language }
     @Environment(\.openWindow) var open
     var s: Sample { model.current }
     var body: some View {
@@ -48,18 +50,19 @@ struct Mini: View {
             }.buttonStyle(.plain)
             Spark(points:model.history.suffix(40).map(\.cpu),color:.blue,ceiling:100).frame(height:34)
             HStack {
-                Text("内存").foregroundStyle(.secondary)
+                Text(language("Memory")).foregroundStyle(.secondary)
                 Text(fmt(s.percent))
                 Spacer()
                 Text("↓ " + rate(s.download))
             }
-            if !model.warning.isEmpty { Text(model.warning).foregroundStyle(.orange) }
+            if !model.warning.isEmpty { Text(language.alert(model.warning)).foregroundStyle(.orange) }
         }.monospacedDigit().padding(14).frame(width:260)
     }
 }
 
 struct MenuPanel: View {
     @ObservedObject var model: Monitor
+    var language: AppLanguage { model.language }
     @Environment(\.openWindow) var open
     var body: some View {
         VStack(spacing:10) {
@@ -71,10 +74,10 @@ struct MenuPanel: View {
                 Text("GPU  " + fmt(model.current.load))
             }.padding(.horizontal)
             HStack {
-                Button("总览") { open(id:"main"); NSApp.activate(ignoringOtherApps:true) }
-                Button("悬浮窗") { open(id:"mini") }
+                Button(language("Overview")) { open(id:"main"); NSApp.activate(ignoringOtherApps:true) }
+                Button(language("Mini Monitor")) { open(id:"mini") }
                 Spacer()
-                Button("退出") { NSApp.terminate(nil) }
+                Button(language("Quit")) { NSApp.terminate(nil) }
             }.padding([.horizontal,.bottom])
         }.frame(width:260).onAppear { model.start() }
     }
